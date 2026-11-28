@@ -19,8 +19,13 @@ interface Props {
   maxYear?: number;
 }
 
+type View = 'days' | 'months' | 'years';
+
 const WEEKDAYS = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 const WEEKDAY_NAMES = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
+
+/** Years shown on one page of the year grid. */
+const YEARS_PER_PAGE = 12;
 
 /** Column of a day within a Persian week: Saturday is 0, Friday is 6. */
 function weekdayIndex(year: number, month: number, day = 1): number {
@@ -34,7 +39,7 @@ export function JalaliDateFields({ value, onChange, monthOnly = false, minYear, 
   const lastYear = maxYear ?? today.year + 20;
 
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<'days' | 'months'>('days');
+  const [view, setView] = useState<View>('days');
   const [cursor, setCursor] = useState({ year: value.year, month: value.month });
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -52,13 +57,17 @@ export function JalaliDateFields({ value, onChange, monthOnly = false, minYear, 
   };
 
   const shift = (delta: number) => {
+    if (view === 'years') {
+      setCursor((c) => ({ ...c, year: clampYear(c.year + delta * YEARS_PER_PAGE) }));
+      return;
+    }
     if (view === 'months') {
       setCursor((c) => ({ ...c, year: clampYear(c.year + delta) }));
       return;
     }
     const index = cursor.year * 12 + (cursor.month - 1) + delta;
     const year = Math.floor(index / 12);
-    const month = (index % 12) + 1;
+    const month = ((index % 12) + 12) % 12 + 1;
     if (year < firstYear || year > lastYear) return;
     setCursor({ year, month });
   };
@@ -66,6 +75,12 @@ export function JalaliDateFields({ value, onChange, monthOnly = false, minYear, 
   const pickDay = (day: number) => {
     onChange({ year: cursor.year, month: cursor.month, day });
     setOpen(false);
+  };
+
+  /** A year is only a step on the way to a month, so the grid folds back to months. */
+  const pickYear = (year: number) => {
+    setCursor((c) => ({ ...c, year }));
+    setView('months');
   };
 
   const pickMonth = (month: number) => {
@@ -92,6 +107,23 @@ export function JalaliDateFields({ value, onChange, monthOnly = false, minYear, 
 
   const isCurrentMonth = cursor.year === value.year && cursor.month === value.month;
 
+  // Years are paged in blocks aligned to the first selectable year, so the arrows
+  // jump a whole page instead of a single year like the month view does.
+  const anchorYear = clampYear(cursor.year);
+  const yearPageStart = firstYear + Math.floor((anchorYear - firstYear) / YEARS_PER_PAGE) * YEARS_PER_PAGE;
+  const years = Array.from({ length: YEARS_PER_PAGE }, (_, i) => yearPageStart + i)
+    .filter((year) => year >= firstYear && year <= lastYear);
+
+  const title = view === 'days'
+    ? formatMonthName(cursor.year, cursor.month)
+    : view === 'months'
+      ? toPersianDigits(cursor.year)
+      : years.length > 0
+        ? `${toPersianDigits(years[0])} تا ${toPersianDigits(years[years.length - 1])}`
+        : toPersianDigits(cursor.year);
+
+  const navLabel = view === 'years' ? 'سال‌های قبل' : view === 'months' ? 'سال قبل' : 'ماه قبل';
+
   return (
     <div className={`jalali-picker${open ? ' jalali-picker--open' : ''}`} ref={rootRef}>
       <button type="button" className="jalali-picker__trigger" onClick={toggle} aria-expanded={open}>
@@ -110,22 +142,33 @@ export function JalaliDateFields({ value, onChange, monthOnly = false, minYear, 
       {open && (
         <div className="jalali-cal">
           <div className="jalali-cal__head">
-            <button type="button" className="jalali-cal__nav" onClick={() => shift(-1)} aria-label={view === 'months' ? 'سال قبل' : 'ماه قبل'}>
+            <button type="button" className="jalali-cal__nav" onClick={() => shift(-1)} aria-label={navLabel}>
               <ChevronRightIcon width={18} height={18} />
             </button>
+            {view === 'years' ? (
+              <span className="jalali-cal__title jalali-cal__title--static">{title}</span>
+            ) : (
+              <button
+                type="button"
+                className="jalali-cal__title"
+                onClick={() => setView(view === 'days' ? 'months' : 'years')}
+                aria-label={view === 'days' ? 'انتخاب ماه و سال' : 'انتخاب سال'}
+              >
+                <span>{title}</span>
+                <ChevronDownIcon width={14} height={14} />
+              </button>
+            )}
             <button
               type="button"
-              className="jalali-cal__title"
-              onClick={() => !monthOnly && setView(view === 'days' ? 'months' : 'days')}
+              className="jalali-cal__nav"
+              onClick={() => shift(1)}
+              aria-label={view === 'years' ? 'سال‌های بعد' : view === 'months' ? 'سال بعد' : 'ماه بعد'}
             >
-              {view === 'months' ? toPersianDigits(cursor.year) : formatMonthName(cursor.year, cursor.month)}
-            </button>
-            <button type="button" className="jalali-cal__nav" onClick={() => shift(1)} aria-label={view === 'months' ? 'سال بعد' : 'ماه بعد'}>
               <ChevronLeftIcon width={18} height={18} />
             </button>
           </div>
 
-          {view === 'days' ? (
+          {view === 'days' && (
             <>
               <div className="jalali-cal__weekdays">
                 {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
@@ -151,7 +194,9 @@ export function JalaliDateFields({ value, onChange, monthOnly = false, minYear, 
                   ))}
               </div>
             </>
-          ) : (
+          )}
+
+          {view === 'months' && (
             <div className="jalali-cal__months">
               {PERSIAN_MONTHS.map((name, index) => (
                 <button
@@ -164,6 +209,26 @@ export function JalaliDateFields({ value, onChange, monthOnly = false, minYear, 
                   onClick={() => pickMonth(index + 1)}
                 >
                   {name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {view === 'years' && (
+            <div className="jalali-cal__years">
+              {years.map((year) => (
+                <button
+                  key={year}
+                  type="button"
+                  className={
+                    'jalali-cal__year'
+                    + (year === value.year ? ' jalali-cal__year--selected' : '')
+                    + (year === today.year ? ' jalali-cal__year--today' : '')
+                  }
+                  aria-pressed={year === value.year}
+                  onClick={() => pickYear(year)}
+                >
+                  {toPersianDigits(year)}
                 </button>
               ))}
             </div>

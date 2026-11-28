@@ -10,11 +10,14 @@ import {
 } from '../../services/recurringExpenses';
 import { SubPageHeader } from '../../components/SubPageHeader';
 import { CategoryIcon } from '../../components/CategoryIcon';
+import { AmountInput } from '../../components/ui/AmountInput';
 import { Button } from '../../components/ui/Button';
+import { CopyAmountButton } from '../../components/ui/CopyAmountButton';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Field } from '../../components/ui/Field';
 import { Modal } from '../../components/ui/Modal';
+import { PickerField } from '../../components/ui/PickerField';
 import { EditIcon, TrashIcon } from '../../components/ui/Icons';
 import { formatRial, parseDigits } from '../../lib/format';
 import { toPersianDigits } from '../../lib/jalaali';
@@ -45,39 +48,48 @@ export function RecurringManager({ onBack }: Props) {
           <EmptyState emoji="📆" title="هزینه ثابتی تعریف نشده" subtitle="اجاره، قسط و اشتراک‌ها را اینجا ثبت کنید." />
         )}
         {recurring.map((r) => (
-          <div className="list-item" key={r.id} style={{ opacity: r.isActive ? 1 : 0.55 }}>
-            <div className="list-item__icon">
+          <div className="expense-row recurring-row" key={r.id} style={{ opacity: r.isActive ? 1 : 0.55 }}>
+            <div className="expense-row__icon">
               <CategoryIcon
                 icon={categoryOf(r.categoryId)?.icon}
                 fallback="💠"
                 alt={categoryOf(r.categoryId)?.name}
               />
             </div>
-            <div className="list-item__body">
-              <div className="list-item__title">{r.title}</div>
-              <div className="list-item__sub">
-                روز {toPersianDigits(r.dayOfMonth)} ماه
-                {!r.isActive && ' · غیرفعال'}
+            <div className="expense-row__body">
+              <div className="expense-row__title">
+                <span className="expense-row__name">{r.title}</span>
+              </div>
+              <div className="expense-row__foot">
+                <span className="expense-row__sub">
+                  روز {toPersianDigits(r.dayOfMonth)} ماه
+                  {!r.isActive && ' · غیرفعال'}
+                </span>
+                <span className="expense-row__amount">
+                  {formatRial(r.amount)}
+                  <CopyAmountButton amount={r.amount} />
+                </span>
               </div>
             </div>
-            <div className="list-item__amount">{formatRial(r.amount)}</div>
-            <button
-              type="button"
-              className="month-switcher__btn"
-              onClick={() => setEditing(r)}
-              aria-label="ویرایش"
-            >
-              <EditIcon width={16} height={16} />
-            </button>
-            <button
-              type="button"
-              className="month-switcher__btn"
-              onClick={() => setDeleting(r)}
-              aria-label="حذف"
-              style={{ color: 'var(--danger)' }}
-            >
-              <TrashIcon width={16} height={16} />
-            </button>
+            <div className="recurring-row__actions">
+              <button
+                type="button"
+                className="month-switcher__btn"
+                onClick={() => setEditing(r)}
+                aria-label="ویرایش"
+              >
+                <EditIcon width={16} height={16} />
+              </button>
+              <button
+                type="button"
+                className="month-switcher__btn"
+                onClick={() => setDeleting(r)}
+                aria-label="حذف"
+                style={{ color: 'var(--danger)' }}
+              >
+                <TrashIcon width={16} height={16} />
+              </button>
+            </div>
           </div>
         ))}
       </div>
@@ -193,23 +205,21 @@ function RecurringForm({
         />
       </Field>
       <Field label="مبلغ (ریال)">
-        <input
+        <AmountInput
           className="input amount-input"
-          inputMode="numeric"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={setAmount}
           placeholder="0"
         />
       </Field>
       <Field label="دسته‌بندی">
-        <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-          {!categoryId && <option value="">انتخاب کنید</option>}
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        <PickerField
+          title="انتخاب دسته‌بندی"
+          value={categoryId}
+          options={categories.map((c) => ({ value: c.id, label: c.name, icon: c.icon }))}
+          onChange={setCategoryId}
+          searchPlaceholder="جستجوی دسته…"
+        />
       </Field>
       <Field label="روز ماه">
         <select

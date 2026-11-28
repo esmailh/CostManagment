@@ -132,3 +132,55 @@ export interface LoanInstallment {
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * A friend or family member who shares group expenses. The app owner is deliberately not stored
+ * here: their own line in a dong is identified by a null `personId`, so there is never a fake
+ * "me" person to keep in sync with the profile.
+ */
+export interface Person {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One group outing ("دنگ") whose costs are split between several people. */
+export interface Dong {
+  id: string;
+  title: string;
+  /** Jalali date of the outing. */
+  year: number;
+  month: number;
+  day: number;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * One person's line in a dong: what they actually paid and the share agreed for them.
+ * `personId === null` is the app owner («من»).
+ */
+export interface DongParticipant {
+  id: string;
+  dongId: string;
+  personId: string | null;
+  /** Amount this person put down towards the outing. */
+  paid: number;
+  /** Their agreed part of the total. */
+  share: number;
+}
+
+/** Money one participant has handed to another to settle a dong. */
+export interface DongSettlement {
+  id: string;
+  dongId: string;
+  fromPersonId: string | null;
+  toPersonId: string | null;
+  amount: number;
+  year: number;
+  month: number;
+  day: number;
+  createdAt: string;
+}

@@ -15,6 +15,8 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
     };
     window.addEventListener('keydown', onKey);
     const onBack = (event: Event) => {
+      // A picker layered above this dialog owns the back press first.
+      if (document.querySelector('.picker-backdrop')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       onClose();

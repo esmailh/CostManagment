@@ -1,5 +1,16 @@
 import Dexie, { type Table } from 'dexie';
-import type { Category, Expense, Lender, Loan, LoanInstallment, RecurringExpense } from './types';
+import type {
+  Category,
+  Dong,
+  DongParticipant,
+  DongSettlement,
+  Expense,
+  Lender,
+  Loan,
+  LoanInstallment,
+  Person,
+  RecurringExpense,
+} from './types';
 
 export class ExpenseTrackerDB extends Dexie {
   categories!: Table<Category, string>;
@@ -8,6 +19,10 @@ export class ExpenseTrackerDB extends Dexie {
   lenders!: Table<Lender, string>;
   loans!: Table<Loan, string>;
   loanInstallments!: Table<LoanInstallment, string>;
+  people!: Table<Person, string>;
+  dongs!: Table<Dong, string>;
+  dongParticipants!: Table<DongParticipant, string>;
+  dongSettlements!: Table<DongSettlement, string>;
 
   constructor() {
     super('expense-tracker');
@@ -160,6 +175,18 @@ export class ExpenseTrackerDB extends Dexie {
         loan.reminderMonth = null;
         loan.reminderDay = null;
       });
+    });
+    // Group expenses ("دنگ و دونگ") live in their own tables so they never mix with the
+    // monthly expense statistics. `personId` is indexed but nullable: null means the owner.
+    this.version(8).stores({
+      categories: 'id, name', recurringExpenses: 'id, categoryId',
+      expenses: 'id, categoryId, [year+month], &generationKey, loanId, loanInstallmentId',
+      lenders: 'id, name', loans: 'id, lenderId, expenseCategoryId, mode, migrationSourceId',
+      loanInstallments: 'id, loanId, &[loanId+installmentNumber], [dueYear+dueMonth], isPaid, expenseId',
+      people: 'id, name',
+      dongs: 'id, [year+month]',
+      dongParticipants: 'id, dongId, personId',
+      dongSettlements: 'id, dongId',
     });
   }
 }

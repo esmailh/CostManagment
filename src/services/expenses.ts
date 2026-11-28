@@ -1,6 +1,58 @@
 import { db } from '../db/db';
 import type { Expense } from '../db/types';
 import { uuid } from '../lib/id';
+import { monthLength } from '../lib/jalaali';
+
+/**
+ * Daily expenses are the only ones whose month the user owns. A recurring expense is
+ * regenerated from its template and a loan payment belongs to its installment, so moving
+ * either would leave the source of truth behind in the old month.
+ */
+export function isMovableExpense(expense: Expense): boolean {
+  return !expense.isRecurring && !expense.recurringExpenseId && !expense.loanId;
+}
+
+export interface MoveExpenseUpdate {
+  id: string;
+  /** New amount; omitted keeps the recorded one. */
+  amount?: number;
+  /** New day of the target month; omitted keeps the current day (clamped). */
+  day?: number;
+}
+
+/**
+ * Move daily expenses into the given month, optionally updating each amount and day.
+ * Rows that turn out to be recurring or loan-bound are skipped, so a stale selection can
+ * never detach a template or an installment from its month. Returns how many moved.
+ */
+export async function moveExpenses(
+  year: number,
+  month: number,
+  updates: MoveExpenseUpdate[],
+): Promise<number> {
+  if (updates.length === 0) return 0;
+  const monthDays = monthLength(year, month);
+  const now = new Date().toISOString();
+  let moved = 0;
+
+  await db.transaction('rw', db.expenses, async () => {
+    for (const update of updates) {
+      const expense = await db.expenses.get(update.id);
+      if (!expense || !isMovableExpense(expense)) continue;
+      const next: Partial<Expense> = {
+        year,
+        month,
+        day: Math.min(Math.max(1, update.day ?? expense.day), monthDays),
+        updatedAt: now,
+      };
+      if (update.amount !== undefined && update.amount > 0) next.amount = update.amount;
+      await db.expenses.update(expense.id, next);
+      moved += 1;
+    }
+  });
+
+  return moved;
+}
 
 export interface ExpenseInput {
   title: string;

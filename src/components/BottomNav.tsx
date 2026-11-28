@@ -1,5 +1,5 @@
 import { useApp, type Tab } from '../context/AppContext';
-import { ChartIcon, HomeIcon, ListIcon, SettingsIcon, WalletIcon } from './ui/Icons';
+import { ChartIcon, HomeIcon, ListIcon, SettingsIcon, UsersIcon, WalletIcon } from './ui/Icons';
 
 interface NavItem {
   tab: Tab;
@@ -10,6 +10,7 @@ interface NavItem {
 const ITEMS: NavItem[] = [
   { tab: 'home', label: 'خانه', Icon: HomeIcon },
   { tab: 'expenses', label: 'هزینه‌ها', Icon: ListIcon },
+  { tab: 'dongs', label: 'دنگ', Icon: UsersIcon },
   { tab: 'loans', label: 'وام‌ها', Icon: WalletIcon },
   { tab: 'reports', label: 'گزارش‌ها', Icon: ChartIcon },
   { tab: 'settings', label: 'تنظیمات', Icon: SettingsIcon },

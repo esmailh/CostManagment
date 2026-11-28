@@ -33,12 +33,25 @@ export function formatPercentFixed(pct: number, digits = 2): string {
 const PERSIAN_DIGITS_STR = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC_DIGITS_STR = '٠١٢٣٤٥٦٧٨٩';
 
+/** Convert Persian/Arabic digits to ASCII digits, leaving every other character untouched. */
+export function toAsciiDigits(input: string): string {
+  return input
+    .replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS_STR.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS_STR.indexOf(d)));
+}
+
+/**
+ * Format the digits of an amount field while typing: Persian digits with thousands
+ * separators, e.g. "1500000" becomes "۱,۵۰۰,۰۰۰". The caller keeps the raw digits.
+ */
+export function formatAmountInput(digits: string): string {
+  if (!digits) return '';
+  return toPersianDigits(digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+}
+
 /** Parse a user-entered number: converts Persian/Arabic digits, strips separators. */
 export function parseDigits(input: string): number {
-  const normalized = input
-    .replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS_STR.indexOf(d)))
-    .replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS_STR.indexOf(d)))
-    .replace(/[^\d]/g, '');
+  const normalized = toAsciiDigits(input).replace(/[^\d]/g, '');
   return normalized ? parseInt(normalized, 10) : 0;
 }
 
