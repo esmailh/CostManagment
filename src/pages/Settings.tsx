@@ -26,7 +26,7 @@ export function Settings() {
   useEffect(() => {
     if (view === 'root') return;
     const onBack = (event: Event) => {
-      if (document.querySelector('.backdrop, .sheet-backdrop')) return;
+      if (document.querySelector('.backdrop, .sheet-backdrop, .picker-backdrop')) return;
       event.preventDefault();
       setView('root');
     };

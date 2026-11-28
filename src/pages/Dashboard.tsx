@@ -5,6 +5,7 @@ import { GenerateDialog } from '../components/GenerateDialog';
 import { BarList } from '../components/charts/BarList';
 import { seriesColor } from '../components/charts/chartColors';
 import { Button } from '../components/ui/Button';
+import { CopyAmountButton } from '../components/ui/CopyAmountButton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { useCategoryBreakdown, useComparison, useMonthTotals } from '../hooks/useReports';
 import { formatMonthName } from '../lib/jalaali';
@@ -43,17 +44,26 @@ export function Dashboard() {
 
       <div className="hero">
         <div className="hero__label">مجموع هزینه {formatMonthName(year, month)}</div>
-        <div className="hero__value">{formatRial(totals.total)}</div>
+        <div className="hero__value">
+          {formatRial(totals.total)}
+          <CopyAmountButton amount={totals.total} />
+        </div>
       </div>
 
       <div className="stats-grid">
         <div className="stat">
           <div className="stat__label">هزینه‌های ثابت</div>
-          <div className="stat__value">{formatRial(totals.fixed)}</div>
+          <div className="stat__value">
+            {formatRial(totals.fixed)}
+            <CopyAmountButton amount={totals.fixed} />
+          </div>
         </div>
         <div className="stat">
           <div className="stat__label">هزینه‌های روزانه</div>
-          <div className="stat__value">{formatRial(totals.daily)}</div>
+          <div className="stat__value">
+            {formatRial(totals.daily)}
+            <CopyAmountButton amount={totals.daily} />
+          </div>
         </div>
         <div className="stat">
           <div className="stat__label">تعداد هزینه‌ها</div>

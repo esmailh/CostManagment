@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { todayJalali } from '../lib/jalaali';
 
-export type Tab = 'home' | 'expenses' | 'loans' | 'reports' | 'settings';
+export type Tab = 'home' | 'expenses' | 'dongs' | 'loans' | 'reports' | 'settings';
 
 interface AppState {
   tab: Tab;

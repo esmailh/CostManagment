@@ -4,9 +4,10 @@ import type { ExpenseInput } from '../services/expenses';
 import { formatRial, parseDigits } from '../lib/format';
 import { monthLength, todayJalali } from '../lib/jalaali';
 import { JalaliDateFields } from './JalaliDateFields';
+import { AmountInput } from './ui/AmountInput';
 import { Button } from './ui/Button';
 import { Field } from './ui/Field';
-import { isImageIcon } from './CategoryIcon';
+import { PickerField } from './ui/PickerField';
 
 interface ExpenseFormProps {
   categories: Category[];
@@ -72,11 +73,10 @@ export function ExpenseForm({
       )}
 
       <Field label="مبلغ (ریال)">
-        <input
+        <AmountInput
           className="input amount-input"
-          inputMode="numeric"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={setAmount}
           placeholder="0"
           autoFocus={!initial}
         />
@@ -97,15 +97,13 @@ export function ExpenseForm({
       </Field>
 
       <Field label="دسته‌بندی">
-        <select className="select" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-          {!categoryId && <option value="">انتخاب کنید</option>}
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.icon && !isImageIcon(c.icon) ? `${c.icon} ` : ''}
-              {c.name}
-            </option>
-          ))}
-        </select>
+        <PickerField
+          title="انتخاب دسته‌بندی"
+          value={categoryId}
+          options={categories.map((c) => ({ value: c.id, label: c.name, icon: c.icon }))}
+          onChange={setCategoryId}
+          searchPlaceholder="جستجوی دسته…"
+        />
       </Field>
 
       <Field label="تاریخ">

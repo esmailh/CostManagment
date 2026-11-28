@@ -1,12 +1,25 @@
 import { db } from '../db/db';
-import type { Category, Expense, Lender, Loan, LoanInstallment, LoanInterestMode, LoanReminderMode, RecurringExpense } from '../db/types';
+import type {
+  Category,
+  Dong,
+  DongParticipant,
+  DongSettlement,
+  Expense,
+  Lender,
+  Loan,
+  LoanInstallment,
+  LoanInterestMode,
+  LoanReminderMode,
+  Person,
+  RecurringExpense,
+} from '../db/types';
 import { monthLength, todayJalali } from '../lib/jalaali';
 import { reconcileLoanReminders } from './loanReminders';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 
-export const BACKUP_VERSION = 6;
+export const BACKUP_VERSION = 7;
 
 /**
  * The version that started storing `defaultInstallmentAmount` on the loan and leaving each
@@ -31,6 +44,11 @@ export interface BackupData {
   loans?: Loan[];
   /** Missing in legacy version-1 backups. */
   loanInstallments?: LoanInstallment[];
+  /** Group-expense tables, missing from version-6 and older backups. */
+  people?: Person[];
+  dongs?: Dong[];
+  dongParticipants?: DongParticipant[];
+  dongSettlements?: DongSettlement[];
   settings: {
     theme: string | null;
     onboarded: string | null;
@@ -47,6 +65,10 @@ export async function createBackup(): Promise<BackupData> {
     lenders: await db.lenders.toArray(),
     loans: await db.loans.toArray(),
     loanInstallments: await db.loanInstallments.toArray(),
+    people: await db.people.toArray(),
+    dongs: await db.dongs.toArray(),
+    dongParticipants: await db.dongParticipants.toArray(),
+    dongSettlements: await db.dongSettlements.toArray(),
     settings: {
       theme: localStorage.getItem('expense-tracker:theme'),
       onboarded: localStorage.getItem('expense-tracker:onboarded'),
@@ -84,8 +106,10 @@ function nonNegativeOrNull(value: number | null | undefined): number | null {
 export function validateBackup(data: unknown): data is BackupData {
   if (!isRecord(data)) return false;
   const d = data as Partial<BackupData>;
-  if (![1, 2, 3, 4, 5, BACKUP_VERSION].includes(d.version ?? -1)) return false;
-  const version = d.version as number;
+  if (typeof d.version !== 'number' || !Number.isInteger(d.version) || d.version < 1 || d.version > BACKUP_VERSION) {
+    return false;
+  }
+  const version = d.version;
   if (!Array.isArray(d.categories) || !Array.isArray(d.recurringExpenses) || !Array.isArray(d.expenses)) {
     return false;
   }
@@ -96,9 +120,17 @@ export function validateBackup(data: unknown): data is BackupData {
   if (version >= 3 && !Array.isArray(d.lenders)) {
     return false;
   }
+  if (version >= 7 && (!Array.isArray(d.people) || !Array.isArray(d.dongs)
+    || !Array.isArray(d.dongParticipants) || !Array.isArray(d.dongSettlements))) {
+    return false;
+  }
   if (d.lenders !== undefined && !Array.isArray(d.lenders)) return false;
   if (d.loans !== undefined && !Array.isArray(d.loans)) return false;
   if (d.loanInstallments !== undefined && !Array.isArray(d.loanInstallments)) return false;
+  if (d.people !== undefined && !Array.isArray(d.people)) return false;
+  if (d.dongs !== undefined && !Array.isArray(d.dongs)) return false;
+  if (d.dongParticipants !== undefined && !Array.isArray(d.dongParticipants)) return false;
+  if (d.dongSettlements !== undefined && !Array.isArray(d.dongSettlements)) return false;
   if (d.settings !== undefined) {
     if (typeof d.settings !== 'object' || d.settings === null) return false;
     if (d.settings.theme !== null && !['light', 'dark', 'system'].includes(d.settings.theme)) return false;
@@ -168,6 +200,31 @@ export function validateBackup(data: unknown): data is BackupData {
     if (typeof installment.isPaid !== 'boolean') return false;
     if (!isOptionalMoney(installment.paidAmount)) return false;
     if (installment.expenseId !== null && typeof installment.expenseId !== 'string') return false;
+  }
+  for (const person of d.people ?? []) {
+    if (!isRecord(person)) return false;
+    if (typeof person.id !== 'string' || typeof person.name !== 'string' || !person.name.trim()) return false;
+  }
+  for (const dong of d.dongs ?? []) {
+    if (!isRecord(dong)) return false;
+    if (typeof dong.id !== 'string' || typeof dong.title !== 'string' || !dong.title.trim()) return false;
+    if (!Number.isInteger(dong.year) || !Number.isInteger(dong.month) || !Number.isInteger(dong.day)) return false;
+    if (dong.month < 1 || dong.month > 12 || dong.day < 1) return false;
+  }
+  for (const participant of d.dongParticipants ?? []) {
+    if (!isRecord(participant)) return false;
+    if (typeof participant.id !== 'string' || typeof participant.dongId !== 'string') return false;
+    if (participant.personId !== null && typeof participant.personId !== 'string') return false;
+    if (typeof participant.paid !== 'number' || !Number.isFinite(participant.paid) || participant.paid < 0) return false;
+    if (typeof participant.share !== 'number' || !Number.isFinite(participant.share) || participant.share < 0) return false;
+  }
+  for (const settlement of d.dongSettlements ?? []) {
+    if (!isRecord(settlement)) return false;
+    if (typeof settlement.id !== 'string' || typeof settlement.dongId !== 'string') return false;
+    if (settlement.fromPersonId !== null && typeof settlement.fromPersonId !== 'string') return false;
+    if (settlement.toPersonId !== null && typeof settlement.toPersonId !== 'string') return false;
+    if (!isPositiveMoney(settlement.amount)) return false;
+    if (!Number.isInteger(settlement.year) || !Number.isInteger(settlement.month) || !Number.isInteger(settlement.day)) return false;
   }
   return true;
 }
@@ -264,9 +321,24 @@ export async function importBackup(data: BackupData, mode: ImportMode): Promise<
 
   await db.transaction(
     'rw',
-    [db.categories, db.recurringExpenses, db.expenses, db.lenders, db.loans, db.loanInstallments],
+    [
+      db.categories,
+      db.recurringExpenses,
+      db.expenses,
+      db.lenders,
+      db.loans,
+      db.loanInstallments,
+      db.people,
+      db.dongs,
+      db.dongParticipants,
+      db.dongSettlements,
+    ],
     async () => {
     if (mode === 'replace') {
+      await db.dongSettlements.clear();
+      await db.dongParticipants.clear();
+      await db.dongs.clear();
+      await db.people.clear();
       await db.loanInstallments.clear();
       await db.expenses.clear();
       await db.loans.clear();
@@ -280,6 +352,10 @@ export async function importBackup(data: BackupData, mode: ImportMode): Promise<
     await db.lenders.bulkPut(importedLenders);
     await db.loans.bulkPut(restoredLoans);
     await db.loanInstallments.bulkPut(restoredInstallments);
+    await db.people.bulkPut(data.people ?? []);
+    await db.dongs.bulkPut(data.dongs ?? []);
+    await db.dongParticipants.bulkPut(data.dongParticipants ?? []);
+    await db.dongSettlements.bulkPut(data.dongSettlements ?? []);
     },
   );
   if (data.settings) {
@@ -292,8 +368,23 @@ export async function importBackup(data: BackupData, mode: ImportMode): Promise<
 export async function resetAllData(): Promise<void> {
   await db.transaction(
     'rw',
-    [db.categories, db.recurringExpenses, db.expenses, db.lenders, db.loans, db.loanInstallments],
+    [
+      db.categories,
+      db.recurringExpenses,
+      db.expenses,
+      db.lenders,
+      db.loans,
+      db.loanInstallments,
+      db.people,
+      db.dongs,
+      db.dongParticipants,
+      db.dongSettlements,
+    ],
     async () => {
+    await db.dongSettlements.clear();
+    await db.dongParticipants.clear();
+    await db.dongs.clear();
+    await db.people.clear();
     await db.loanInstallments.clear();
     await db.expenses.clear();
     await db.loans.clear();

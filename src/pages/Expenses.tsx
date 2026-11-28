@@ -4,23 +4,35 @@ import { useApp } from '../context/AppContext';
 import { useCategories } from '../hooks/useCategories';
 import { useLoanLenderIcons } from '../hooks/useLoanLenderIcons';
 import { useMonthExpenses } from '../hooks/useMonthExpenses';
-import { deleteExpense, updateExpense } from '../services/expenses';
+import { deleteExpense, isMovableExpense, updateExpense } from '../services/expenses';
 import { MonthSwitcher } from '../components/MonthSwitcher';
 import { ExpenseForm } from '../components/ExpenseForm';
+import { MoveToNextMonthDialog } from '../components/MoveToNextMonthDialog';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { AmountInput } from '../components/ui/AmountInput';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { CopyAmountButton } from '../components/ui/CopyAmountButton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
+import { PickerField } from '../components/ui/PickerField';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
-import { EditIcon, TrashIcon } from '../components/ui/Icons';
+import { EditIcon, RepeatIcon, TrashIcon } from '../components/ui/Icons';
 import { formatJalaliDate } from '../lib/jalaali';
 import { formatNumber, formatRial, parseDigits } from '../lib/format';
 
 type TypeFilter = 'all' | 'fixed' | 'daily';
+type SortBy = 'date' | 'amount' | 'category';
+
+/** Order options of the list; the trigger stays short so three controls fit on one row. */
+const SORT_OPTIONS = [
+  { value: 'date', label: 'تاریخ', icon: '📅' },
+  { value: 'amount', label: 'مبلغ', icon: '💵' },
+  { value: 'category', label: 'دسته‌بندی', icon: '🗂️' },
+];
 
 export function Expenses() {
-  const { year, month } = useApp();
+  const { year, month, setMonth } = useApp();
   const expenses = useMonthExpenses(year, month);
   const categories = useCategories();
   const loanLenderIcons = useLoanLenderIcons();
@@ -28,13 +40,17 @@ export function Expenses() {
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const [sortBy, setSortBy] = useState<'date' | 'amount'>('date');
+  const [sortBy, setSortBy] = useState<SortBy>('category');
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
 
   const [detail, setDetail] = useState<Expense | null>(null);
   const [editing, setEditing] = useState<Expense | null>(null);
   const [deleting, setDeleting] = useState<Expense | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferInitial, setTransferInitial] = useState<string[] | undefined>(undefined);
+
+  const movable = expenses.filter(isMovableExpense);
 
   const categoryOf = (id: string) => categories.find((c) => c.id === id);
 
@@ -69,14 +85,79 @@ export function Expenses() {
     if (typeFilter === 'daily') rows = rows.filter((e) => !e.isRecurring);
     if (minAmount !== '') rows = rows.filter((e) => e.amount >= min);
     if (maxAmount !== '') rows = rows.filter((e) => e.amount <= max);
+    return rows;
+  }, [expenses, search, catFilter, typeFilter, minAmount, maxAmount]);
 
-    if (sortBy === 'date') {
-      return [...rows].sort((a, b) => b.day - a.day || b.createdAt.localeCompare(a.createdAt));
+  /**
+   * Category order compares the visible names, not the ids, and rows inside one category keep
+   * the newest-first order, so the grouped list reads like the date list cut into sections.
+   */
+  const rows = useMemo(() => {
+    const byDay = (a: Expense, b: Expense) => b.day - a.day || b.createdAt.localeCompare(a.createdAt);
+    if (sortBy === 'amount') {
+      return [...filtered].sort((a, b) => b.amount - a.amount || byDay(a, b));
     }
-    return [...rows].sort((a, b) => b.amount - a.amount);
-  }, [expenses, search, catFilter, typeFilter, sortBy, minAmount, maxAmount]);
+    if (sortBy === 'category') {
+      const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? 'نامشخص';
+      return [...filtered].sort((a, b) => nameOf(a.categoryId).localeCompare(nameOf(b.categoryId), 'fa') || byDay(a, b));
+    }
+    return [...filtered].sort(byDay);
+  }, [filtered, sortBy, categories]);
+
+  const groups = useMemo(() => {
+    if (sortBy !== 'category') return [];
+    const byCategory = new Map<string, {
+      categoryId: string;
+      name: string;
+      icon: string | null;
+      rows: Expense[];
+      sum: number;
+    }>();
+    for (const expense of rows) {
+      const category = categories.find((c) => c.id === expense.categoryId);
+      let group = byCategory.get(expense.categoryId);
+      if (!group) {
+        group = {
+          categoryId: expense.categoryId,
+          name: category?.name ?? 'نامشخص',
+          icon: category?.icon ?? null,
+          rows: [],
+          sum: 0,
+        };
+        byCategory.set(expense.categoryId, group);
+      }
+      group.rows.push(expense);
+      group.sum += expense.amount;
+    }
+    return [...byCategory.values()].sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+  }, [rows, sortBy, categories]);
 
   const filteredSum = filtered.reduce((s, e) => s + e.amount, 0);
+
+  const renderExpenseRow = (e: Expense, withCategory: boolean) => {
+    const cat = categoryOf(e.categoryId);
+    return (
+      <button key={e.id} type="button" className="expense-row" onClick={() => setDetail(e)}>
+        <span className="expense-row__icon">{iconOf(e)}</span>
+        <span className="expense-row__body">
+          <span className="expense-row__title">
+            {e.isRecurring && <span className="badge chip--recurring">ثابت</span>}
+            <span className="expense-row__name">{e.title}</span>
+          </span>
+          <span className="expense-row__foot">
+            <span className="expense-row__sub">
+              {withCategory ? `${cat?.name ?? 'نامشخص'} · ` : ''}
+              {formatJalaliDate(e.year, e.month, e.day)}
+            </span>
+            <span className="expense-row__amount">
+              {formatRial(e.amount)}
+              <CopyAmountButton amount={e.amount} />
+            </span>
+          </span>
+        </span>
+      </button>
+    );
+  };
 
   return (
     <div>
@@ -89,14 +170,16 @@ export function Expenses() {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="جستجوی عنوان…"
         />
-        <select className="select" value={catFilter} onChange={(e) => setCatFilter(e.target.value)} style={{ flex: 1 }}>
-          <option value="">همه دسته‌ها</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        <PickerField
+          title="انتخاب دسته‌بندی"
+          value={catFilter}
+          options={[
+            { value: '', label: 'همه دسته‌ها', icon: '🗂️' },
+            ...categories.map((c) => ({ value: c.id, label: c.name, icon: c.icon })),
+          ]}
+          onChange={setCatFilter}
+          searchPlaceholder="جستجوی دسته…"
+        />
       </div>
 
       <SegmentedControl<TypeFilter>
@@ -110,31 +193,52 @@ export function Expenses() {
       />
 
       <div className="filter-bar" style={{ marginTop: 8 }}>
-        <input
+        <AmountInput
           className="input"
-          inputMode="numeric"
           value={minAmount}
-          onChange={(e) => setMinAmount(e.target.value)}
+          onChange={setMinAmount}
           placeholder="حداقل مبلغ"
           style={{ flex: 1 }}
         />
-        <input
+        <AmountInput
           className="input"
-          inputMode="numeric"
           value={maxAmount}
-          onChange={(e) => setMaxAmount(e.target.value)}
+          onChange={setMaxAmount}
           placeholder="حداکثر مبلغ"
           style={{ flex: 1 }}
         />
-        <select className="select" value={sortBy} onChange={(e) => setSortBy(e.target.value as 'date' | 'amount')} style={{ flex: 1 }}>
-          <option value="date">مرتب‌سازی: تاریخ</option>
-          <option value="amount">مرتب‌سازی: مبلغ</option>
-        </select>
+      </div>
+
+      <div className="filter-bar filter-bar--sort">
+        <span className="filter-label">مرتب‌سازی</span>
+        <PickerField
+          title="مرتب‌سازی هزینه‌ها"
+          value={sortBy}
+          options={SORT_OPTIONS}
+          onChange={(value) => setSortBy(value as SortBy)}
+        />
       </div>
 
       <div className="muted" style={{ fontSize: 12, margin: '8px 0' }}>
         {formatNumber(filtered.length)} هزینه · مجموع {formatRial(filteredSum)}
+        <CopyAmountButton amount={filteredSum} />
       </div>
+
+      {movable.length > 0 && (
+        <Button
+          variant="secondary"
+          block
+          small
+          style={{ marginBottom: 10 }}
+          onClick={() => {
+            setTransferInitial(undefined);
+            setTransferOpen(true);
+          }}
+        >
+          <RepeatIcon width={15} height={15} />
+          انتقال هزینه‌ها به ماه بعد
+        </Button>
+      )}
 
       {filtered.length === 0 ? (
         <EmptyState
@@ -142,33 +246,26 @@ export function Expenses() {
           title={expenses.length === 0 ? 'هزینه‌ای در این ماه ثبت نشده' : 'موردی یافت نشد'}
           subtitle={expenses.length === 0 ? 'با دکمه + هزینه ثبت کنید.' : 'فیلترها را تغییر دهید.'}
         />
-      ) : (
-        <div className="card">
-          {filtered.map((e) => {
-            const cat = categoryOf(e.categoryId);
-            return (
-              <button
-                key={e.id}
-                type="button"
-                className="list-item"
-                style={{ width: '100%', background: 'none', border: 'none', textAlign: 'right', cursor: 'pointer' }}
-                onClick={() => setDetail(e)}
-              >
-                <div className="list-item__icon">{iconOf(e)}</div>
-                <div className="list-item__body">
-                  <div className="list-item__title">
-                    {e.isRecurring && <span className="badge chip--recurring" style={{ marginLeft: 6 }}>ثابت</span>}
-                    {e.title}
-                  </div>
-                  <div className="list-item__sub">
-                    {cat?.name ?? 'نامشخص'} · {formatJalaliDate(e.year, e.month, e.day)}
-                  </div>
-                </div>
-                <div className="list-item__amount">{formatRial(e.amount)}</div>
-              </button>
-            );
-          })}
+      ) : sortBy === 'category' ? (
+        <div className="expense-groups">
+          {groups.map((group) => (
+            <section className="card expense-group" key={group.categoryId}>
+              <div className="expense-group__head">
+                <span className="expense-group__icon">
+                  <CategoryIcon icon={group.icon} fallback="📦" alt={group.name} />
+                </span>
+                <span className="expense-group__name">{group.name}</span>
+                <span className="expense-group__meta">
+                  {formatNumber(group.rows.length)} هزینه · {formatRial(group.sum)}
+                  <CopyAmountButton amount={group.sum} />
+                </span>
+              </div>
+              {group.rows.map((e) => renderExpenseRow(e, false))}
+            </section>
+          ))}
         </div>
+      ) : (
+        <div className="card">{rows.map((e) => renderExpenseRow(e, true))}</div>
       )}
 
       {/* Detail modal */}
@@ -178,13 +275,20 @@ export function Expenses() {
             {(() => {
               const cat = categoryOf(detail.categoryId);
               return (
-                <div className="list-item" style={{ padding: '0 0 12px' }}>
-                  <div className="list-item__icon">{iconOf(detail)}</div>
-                  <div className="list-item__body">
-                    <div className="list-item__title">{detail.title}</div>
-                    <div className="list-item__sub">{cat?.name ?? 'نامشخص'}</div>
+                <div className="expense-row expense-row--static">
+                  <div className="expense-row__icon">{iconOf(detail)}</div>
+                  <div className="expense-row__body">
+                    <div className="expense-row__title">
+                      <span className="expense-row__name">{detail.title}</span>
+                    </div>
+                    <div className="expense-row__foot">
+                      <span className="expense-row__sub">{cat?.name ?? 'نامشخص'}</span>
+                      <span className="expense-row__amount">
+                        {formatRial(detail.amount)}
+                        <CopyAmountButton amount={detail.amount} />
+                      </span>
+                    </div>
                   </div>
-                  <div className="list-item__amount">{formatRial(detail.amount)}</div>
                 </div>
               );
             })()}
@@ -193,6 +297,22 @@ export function Expenses() {
               {detail.isRecurring && ' · هزینه ثابت'}
             </p>
             {detail.description && <p style={{ margin: '8px 0' }}>{detail.description}</p>}
+            {isMovableExpense(detail) && (
+              <Button
+                variant="secondary"
+                block
+                small
+                style={{ marginTop: 12 }}
+                onClick={() => {
+                  setTransferInitial([detail.id]);
+                  setDetail(null);
+                  setTransferOpen(true);
+                }}
+              >
+                <RepeatIcon width={15} height={15} />
+                انتقال به ماه بعد
+              </Button>
+            )}
             <div className="modal__actions">
               <Button variant="danger-soft" onClick={() => setDeleting(detail)}>
                 <TrashIcon width={16} height={16} /> حذف
@@ -238,6 +358,21 @@ export function Expenses() {
           if (deleting) await deleteExpense(deleting.id);
           setDeleting(null);
           setDetail(null);
+        }}
+      />
+
+      <MoveToNextMonthDialog
+        open={transferOpen}
+        expenses={expenses}
+        categories={categories}
+        year={year}
+        month={month}
+        initialSelectedIds={transferInitial}
+        onClose={() => setTransferOpen(false)}
+        onMoved={(target, count) => {
+          setTransferOpen(false);
+          setTransferInitial(undefined);
+          if (count > 0) setMonth(target.year, target.month);
         }}
       />
     </div>

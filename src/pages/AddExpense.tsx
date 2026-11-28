@@ -9,7 +9,7 @@ export function AddExpense() {
   const categories = useCategories();
 
   return (
-    <Sheet open={addOpen && tab !== 'loans'} onClose={() => setAddOpen(false)}>
+    <Sheet open={addOpen && tab !== 'loans' && tab !== 'dongs'} onClose={() => setAddOpen(false)}>
       <h2 className="modal__title">ثبت هزینه</h2>
       <ExpenseForm
         categories={categories}

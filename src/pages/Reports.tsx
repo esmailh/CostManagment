@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { MonthSwitcher } from '../components/MonthSwitcher';
 import { SegmentedControl } from '../components/ui/SegmentedControl';
+import { CopyAmountButton } from '../components/ui/CopyAmountButton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { BarList } from '../components/charts/BarList';
 import { BarChart } from '../components/charts/BarChart';
@@ -66,6 +67,7 @@ function MonthlyReport({ year }: { year: number }) {
     label: PERSIAN_MONTHS[m.month - 1],
     value: m.total,
     display: formatRial(m.total),
+    copy: true,
     color: seriesColor(i),
   }));
   return (
@@ -138,7 +140,10 @@ function DailyReport({ year, month }: { year: number; month: number }) {
             <div className="list-item__body">
               <div className="list-item__title">{formatJalaliDate(year, month, d.day)}</div>
             </div>
-            <div className="list-item__amount">{formatRial(d.total)}</div>
+            <div className="list-item__amount">
+              {formatRial(d.total)}
+              <CopyAmountButton amount={d.total} />
+            </div>
           </div>
         ))}
       </div>
@@ -150,7 +155,8 @@ function LoansReport() {
   const report = useLoansReport();
   if (!report) return <EmptyState emoji="💳" title="در حال بارگذاری…" />;
   if (report.items.length === 0) return <EmptyState emoji="💳" title="وامی ثبت نشده است" />;
-  const amount = (value: number | null) => value === null ? 'نامشخص' : formatRial(value);
+  const Amount = ({ value }: { value: number | null }) =>
+    value === null ? <>نامشخص</> : <>{formatRial(value)}<CopyAmountButton amount={value} /></>;
 
   return (
     <div className="loan-report">
@@ -159,10 +165,10 @@ function LoansReport() {
         <div><span>کل وام‌ها</span><strong>{formatNumber(report.loanCount)}</strong></div>
         <div><span>تسویه‌شده</span><strong>{formatNumber(report.completedCount)}</strong></div>
         <div><span>اقساط پرداختی</span><strong>{formatNumber(report.paidCount)} از {formatNumber(report.installmentCount)}</strong></div>
-        <div><span>مجموع پرداختی</span><strong>{amount(report.paidAmount)}</strong></div>
-        <div><span>مانده کل</span><strong>{amount(report.remainingAmount)}</strong></div>
+        <div><span>مجموع پرداختی</span><strong><Amount value={report.paidAmount} /></strong></div>
+        <div><span>مانده کل</span><strong><Amount value={report.remainingAmount} /></strong></div>
         {/* Interest is summed over the loans that carry it, so the two cells are read together. */}
-        <div><span>مجموع سود</span><strong>{amount(report.totalInterest)}</strong></div>
+        <div><span>مجموع سود</span><strong><Amount value={report.totalInterest} /></strong></div>
         <div><span>وام‌های سوددار</span><strong>{formatNumber(report.interestBearingCount)}</strong></div>
         <div><span>پیشرفت کل</span><strong>{formatPercent(report.progress)}</strong></div>
         <div><span>اقساط باقی‌مانده</span><strong>{formatNumber(report.remainingCount)}</strong></div>
@@ -191,8 +197,8 @@ function LoansReport() {
                 </div>
               </div>
               <div className="loan-totals">
-                <div><span>پرداخت‌شده</span><strong>{amount(loan.paidAmount)}</strong></div>
-                <div><span>مانده</span><strong>{amount(loan.remainingAmount)}</strong></div>
+                <div><span>پرداخت‌شده</span><strong><Amount value={loan.paidAmount} /></strong></div>
+                <div><span>مانده</span><strong><Amount value={loan.remainingAmount} /></strong></div>
                 <div><span>پایان</span><strong>{finish}</strong></div>
               </div>
               {loan.interest && loan.interest.monthlyRate !== null && loan.interest.effectiveAnnualRate !== null && <div className="loan-interest">
@@ -202,7 +208,7 @@ function LoansReport() {
                 {/* A schedule that repays less than the principal yields a negative subtraction; the
                     strip reports the disagreement rather than labelling a negative number «سود کل». */}
                 {loan.interest.totalInterest !== null && !loan.interest.repaymentBelowPrincipal
-                  && <strong>{formatRial(loan.interest.totalInterest)} سود کل</strong>}
+                  && <strong>{formatRial(loan.interest.totalInterest)}<CopyAmountButton amount={loan.interest.totalInterest} /> سود کل</strong>}
                 {loan.interest.repaymentBelowPrincipal && <em className="loan-interest__badge">جمع اقساط از اصل وام کمتر است</em>}
                 {loan.interest.approximate && <em className="loan-interest__badge">تقریبی</em>}
               </div>}
@@ -235,11 +241,17 @@ function ComparisonReport({ year, month }: { year: number; month: number }) {
     <>
       <div className="card">
         <div className="stat__label">هزینه {formatMonthName(year, month)}</div>
-        <div className="hero__value" style={{ fontSize: 26 }}>{formatRial(comparison.current)}</div>
+        <div className="hero__value" style={{ fontSize: 26 }}>
+          {formatRial(comparison.current)}
+          <CopyAmountButton amount={comparison.current} />
+        </div>
       </div>
       <div className="card">
         <div className="stat__label">هزینه {formatMonthName(prev.year, prev.month)}</div>
-        <div className="stat__value" style={{ fontSize: 18 }}>{formatRial(comparison.previous)}</div>
+        <div className="stat__value" style={{ fontSize: 18 }}>
+          {formatRial(comparison.previous)}
+          <CopyAmountButton amount={comparison.previous} />
+        </div>
       </div>
       <div className="card">
         <div className="stat__label">تغییر</div>

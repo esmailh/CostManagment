@@ -14,6 +14,8 @@ export function Sheet({ open, onClose, children }: SheetProps) {
     };
     window.addEventListener('keydown', onKey);
     const onBack = (event: Event) => {
+      // A picker layered above this sheet owns the back press first.
+      if (document.querySelector('.picker-backdrop')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       onClose();

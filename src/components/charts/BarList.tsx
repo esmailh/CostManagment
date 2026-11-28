@@ -1,5 +1,6 @@
 import { formatNumber } from '../../lib/format';
 import { CategoryIcon } from '../CategoryIcon';
+import { CopyAmountButton } from '../ui/CopyAmountButton';
 
 export interface BarListItem {
   id?: string;
@@ -9,6 +10,8 @@ export interface BarListItem {
   value: number;
   /** Text shown next to the label; defaults to formatValue(value). */
   display?: string;
+  /** Show the copy action next to the amount (only when `value` is the displayed amount). */
+  copy?: boolean;
   color: string;
 }
 
@@ -34,7 +37,10 @@ export function BarList({ items, formatValue = formatNumber }: BarListProps) {
               )}
               <span>{item.label}</span>
             </span>
-            <span className="hbar__value">{item.display ?? formatValue(item.value)}</span>
+            <span className="hbar__value">
+              {item.display ?? formatValue(item.value)}
+              {item.copy && <CopyAmountButton amount={item.value} />}
+            </span>
           </div>
           <div className="hbar__track">
             <div

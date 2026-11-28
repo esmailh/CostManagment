@@ -5,6 +5,7 @@ import { generateRecurringExpenses, getGenerationStatus } from '../services/gene
 import { formatMonthName } from '../lib/jalaali';
 import { formatRial } from '../lib/format';
 import { Button } from './ui/Button';
+import { CopyAmountButton } from './ui/CopyAmountButton';
 import { CheckIcon } from './ui/Icons';
 import { Modal } from './ui/Modal';
 import { EmptyState } from './ui/EmptyState';
@@ -39,7 +40,10 @@ export function GenerateDialog({ open, onClose }: GenerateDialogProps) {
         <div className="list-item__title">{s.recurring.title}</div>
         <div className="list-item__sub">{s.alreadyGenerated ? 'ثبت شده' : 'در انتظار'}</div>
       </div>
-      <div className="list-item__amount">{formatRial(s.recurring.amount)}</div>
+      <div className="list-item__amount">
+        {formatRial(s.recurring.amount)}
+        <CopyAmountButton amount={s.recurring.amount} />
+      </div>
     </div>
   );
 
